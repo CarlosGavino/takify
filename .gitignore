@@ -1,0 +1,70 @@
+# =========================================
+# Takify - .gitignore raíz del monorepo
+# =========================================
+
+# ---------- Secretos y entorno ----------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+
+# ---------- Backend: Java / Spring Boot ----------
+target/
+build/
+.gradle/
+*.class
+*.log
+*.jar
+*.war
+!**/.mvn/wrapper/maven-wrapper.jar
+!**/gradle/wrapper/gradle-wrapper.jar
+hs_err_pid*
+replay_pid*
+# Configuración local de Spring (credenciales de Postgres, etc.)
+application-local.yml
+application-local.yaml
+application-local.properties
+
+# ---------- Frontend: Angular / Node ----------
+node_modules/
+dist/
+out-tsc/
+.angular/
+.sass-cache/
+coverage/
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.npm/
+
+# ---------- Infraestructura ----------
+# Datos de volúmenes locales de Docker (Postgres)
+infrastructure/**/data/
+*.tfstate
+*.tfstate.*
+.terraform/
+
+# ---------- IDEs ----------
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/launch.json
+.settings/
+.project
+.classpath
+.factorypath
+.sts4-cache/
+nbproject/
+
+# ---------- Sistema operativo ----------
+.DS_Store
+Thumbs.db
+*.swp
+*~

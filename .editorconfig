@@ -1,0 +1,40 @@
+# =========================================
+# Takify - .editorconfig
+# https://editorconfig.org
+# =========================================
+
+root = true
+
+# ---------- Por defecto (todo el monorepo) ----------
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 2
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+# ---------- Backend: Java / Spring Boot ----------
+[*.java]
+indent_size = 4
+
+[*.{xml,properties}]
+indent_size = 4
+
+# ---------- Frontend: Angular / TypeScript ----------
+[*.ts]
+quote_type = single
+
+# ---------- Markdown ----------
+# Dos espacios al final de una línea = salto de línea en Markdown
+[*.md]
+max_line_length = off
+trim_trailing_whitespace = false
+
+# ---------- Scripts de Windows ----------
+[*.{cmd,bat,ps1}]
+end_of_line = crlf
+
+# ---------- Makefile (exige tabulaciones) ----------
+[Makefile]
+indent_style = tab

@@ -1,0 +1,38 @@
+# =========================================
+# Takify - .gitattributes
+# =========================================
+
+# Normaliza todos los archivos de texto a LF en el repositorio
+* text=auto eol=lf
+
+# ---------- Scripts ----------
+# Shell: siempre LF (con CRLF fallan en Linux/Docker)
+*.sh        text eol=lf
+mvnw        text eol=lf
+gradlew     text eol=lf
+
+# Windows: siempre CRLF
+*.cmd       text eol=crlf
+*.bat       text eol=crlf
+*.ps1       text eol=crlf
+
+# ---------- Binarios (no tocar ni hacer diff) ----------
+*.jar       binary
+*.png       binary
+*.jpg       binary
+*.jpeg      binary
+*.gif       binary
+*.ico       binary
+*.webp      binary
+*.pdf       binary
+*.woff      binary
+*.woff2     binary
+*.ttf       binary
+*.mp3       binary
+*.wav       binary
+*.ogg       binary
+*.flac      binary
+
+# ---------- Archivos generados ----------
+# Se colapsan en los diffs de los PR de GitHub
+package-lock.json   linguist-generated=true -diff
