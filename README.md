@@ -141,7 +141,7 @@ El backlog se gestiona en **GitHub Projects**, a partir del PRD y el Design Doc:
 - **Tareas técnicas:** derivadas del Design Doc.
 - **Milestones:** M0–M4, cada uno cerrado por su gate.
 
-> Pendiente: enlace al tablero de GitHub Projects.
+El avance se puede seguir en las [issues](../../issues) y los [milestones](../../milestones) del repositorio.
 
 ## Requisitos
 
@@ -202,7 +202,7 @@ El frontend y backend contarán con pipelines independientes que permitirán aut
 
 ## Roadmap
 
-Cada milestone es un incremento vertical demostrable y termina en un **gate** verificable. El alcance y los gates de cada uno están en el [PRD](docs/prd.md#6-alcance-por-milestone); el avance, en GitHub Projects.
+Cada milestone es un incremento vertical demostrable y termina en un **gate** verificable. El alcance y los gates de cada uno están en el [PRD](docs/prd.md#6-alcance-por-milestone); el avance, en las [issues](../../issues) y los [milestones](../../milestones) del repositorio.
 
 | Milestone | Estado |
 | --- | --- |
