@@ -4,7 +4,7 @@
 | --- | --- |
 | Tipo | RFC / Design Doc |
 | Estado | Borrador para revisión |
-| Versión | 0.13 |
+| Versión | 0.14 |
 | Autor | Carlos Gavino |
 | Fecha | 2026-12-12 |
 | Revisores | Pendiente |
@@ -21,7 +21,9 @@ Se despliega en Azure Container Apps con infraestructura como código. Un nginx 
 ## 2. Elección del proveedor de música
 
 - **Spotify no es viable.** Desde febrero de 2026, su Development Mode exige Premium, permite un solo Client ID y máximo cinco usuarios, y limita los endpoints ([anuncio](https://developer.spotify.com/blog/2026-02-06-update-on-developer-access-and-platform-security)). Además, no entrega el audio completo para un reproductor propio.
-- **Jamendo encaja.** Catálogo con licencia Creative Commons, streaming del track completo y autenticación con `client_id`. Cada track incluye un campo `audio` con su URL de streaming ([docs](https://developer.jamendo.com/v3.0/tracks)). La cuota gratuita no comercial ronda las 35 000 requests al mes según un directorio de APIs; hay que confirmarla en el [devportal](https://devportal.jamendo.com).
+- **Jamendo encaja.** Catálogo con licencia Creative Commons, streaming del track completo y autenticación con `client_id`. Cada track incluye un campo `audio` con su URL de streaming ([docs](https://developer.jamendo.com/v3.0/tracks)). El uso no comercial es gratuito. Jamendo no publica una cuota: pide contactarlos por encima de 500 000 llamadas y puede limitar (error 6) o suspender (error 11) una aplicación ([términos](https://devportal.jamendo.com/api_terms_of_use), [autenticación](https://developer.jamendo.com/v3.0/authentication)).
+- **Obligaciones de los términos:** atribuir al artista y a Jamendo como proveedor, con un enlace directo a la página de cada canción en Jamendo (cláusula 4.1); usar caché solo en la medida necesaria y sin acceso offline (cláusula 3.3); no presentarse como una app oficial de Jamendo (cláusula 4.2).
+- **Verificado en el spike del M0** (1 000 tracks reales): `duration`, `license_ccurl`, `audio`, `image` y `shareurl` vienen en el 100 %; `musicinfo.vocalinstrumental` y `musicinfo.speed` faltan en el 4–11 %; los tags de estado de ánimo son escasos. Los errores llegan con HTTP 200: hay que leer `headers.status` y `headers.code`.
 - **Audius es el plan B.** Su [REST API](https://docs.audius.org/developers/guides/rest-api) es gratuita y permite streaming.
 
 La arquitectura debe permitir cambiar de proveedor sin tocar el dominio. Decisión registrada en el [ADR-0001](adr/0001-usar-jamendo-detras-de-un-port-musicprovider.md).
@@ -99,7 +101,7 @@ Cada track que usa el sistema se registra una sola vez en `track_reference`, con
 | `app_user` | `id uuid PK`, `email citext unique`, `password_hash`, `created_at` | Hash con Argon2id; `citext` evita duplicados por mayúsculas |
 | `refresh_token` | `id uuid PK`, `user_id FK`, `token_hash unique`, `family_id`, `expires_at`, `revoked_at`, `created_at` | Se guarda el hash, nunca el token; `family_id` detecta reutilización |
 | `playlist` | `id uuid PK`, `owner_id FK`, `name`, `created_at`, `updated_at` | Índice por `owner_id`; `ON DELETE CASCADE` desde `app_user`; `name` de 1 a 100 caracteres |
-| `track_reference` | `id uuid PK`, `provider`, `external_track_id`, `title`, `artist_name`, `album_name`, `tags text[]`, `duration_sec`, `image_url`, `license_url`, `metadata_fetched_at`, `created_at` | `UNIQUE (provider, external_track_id)`; los metadatos son caché con TTL; `duration_sec` obligatorio (lo usa la regla del RF-07) |
+| `track_reference` | `id uuid PK`, `provider`, `external_track_id`, `title`, `artist_name`, `album_name`, `tags text[]`, `duration_sec`, `image_url`, `license_url`, `share_url`, `metadata_fetched_at`, `created_at` | `UNIQUE (provider, external_track_id)`; los metadatos son caché con TTL; `duration_sec` obligatorio (lo usa la regla del RF-07); `license_url` y `share_url` obligatorios (RF-10). La URL de audio no se guarda |
 | `playlist_track` | `id uuid PK`, `playlist_id FK`, `track_id FK`, `position`, `added_at` | Cada entrada tiene ID propio; `UNIQUE (playlist_id, position) DEFERRABLE`; se permiten huecos en `position` |
 | `play_event` | `id bigint identity PK`, `user_id FK`, `track_id FK`, `played_at`, `seconds_listened` | Append-only; índice (`user_id`, `played_at DESC`) |
 | `track_embedding` | `track_id FK`, `model`, `embedding vector`, `source_text`, `updated_at` | PK (`track_id`, `model`); un índice HNSW parcial por modelo |
@@ -162,7 +164,8 @@ CREATE TABLE track_reference (
   tags                text[] NOT NULL DEFAULT '{}',
   duration_sec        int NOT NULL CHECK (duration_sec > 0),
   image_url           text,
-  license_url         text,
+  license_url         text NOT NULL,
+  share_url           text NOT NULL,
   metadata_fetched_at timestamptz NOT NULL DEFAULT now(),
   created_at          timestamptz NOT NULL DEFAULT now(),
   UNIQUE (provider, external_track_id)
@@ -250,7 +253,7 @@ El contrato sigue el enfoque **API-first**: se escribe primero en OpenAPI y se p
 
 **`/stream` es público.** El elemento `<audio>` no puede enviar el header `Authorization`, y el endpoint solo devuelve una redirección. Se protege con rate limit por IP.
 
-**Trade-off de `/stream`:** el 302 no consume ancho de banda del BFF, pero expone la URL del proveedor, que puede incluir el `client_id` de la app. Hacer de proxy del audio la ocultaría, pero multiplicaría el costo de egress y la latencia. El `client_id` de Jamendo identifica a la aplicación y no es un secreto (el secreto es el `client_secret`, que no se usa), así que el 302 es la opción correcta. El riesgo es el abuso de la cuota, y se mitiga con caché y rate limit.
+**Trade-off de `/stream`:** el 302 no consume ancho de banda del BFF: el navegador descarga el audio directamente de Jamendo. Hacer de proxy del audio multiplicaría el costo de egress y la latencia. La URL de audio no expone el `client_id` (verificado en el spike: su parámetro `from` es un token opaco distinto en cada respuesta). Esa URL no se guarda en `track_reference`: `/stream` la obtiene del proveedor en cada llamada, o de una caché corta. El riesgo es el abuso de la cuota, y se mitiga con caché y rate limit.
 
 **Duplicados en playlists:** el `POST` responde 409 con Problem Details (`type: .../duplicate-track`) si el track ya está en la playlist. El frontend muestra el aviso y, si el usuario elige "Agregar igual", reenvía con `allowDuplicate: true`. La regla vive en el backend.
 
@@ -269,7 +272,8 @@ public record Track(
     List<String> tags,
     int durationSec,
     String imageUrl,
-    String licenseUrl
+    String licenseUrl,
+    String shareUrl     // página del track en el proveedor (RF-10)
 ) {}
 ```
 
@@ -285,6 +289,7 @@ export interface Track {
   durationSec: number;
   imageUrl: string | null;
   licenseUrl: string;
+  shareUrl: string;    // página del track en el proveedor (RF-10)
 }
 ```
 
@@ -330,6 +335,7 @@ Un `PLAY`, `NEXT` o `PREVIOUS` durante `loading` cambia el `src` del elemento `<
 - **Organización por features:** `features/player`, `features/search`, `features/playlists` y `core/api` (interceptores de auth y errores).
 - **Login en un modal:** cuando una acción pide sesión (por ejemplo, "Agregar a playlist"), se abre un modal de login; al terminar, la misma acción continúa (RF-05). No se navega a otra página, así que el reproductor sigue sonando y no hace falta guardar la acción pendiente.
 - **Media Session API:** cada cambio de estado sincroniza los metadatos y los controles del sistema operativo.
+- **Audio sin CORS:** Jamendo no envía cabeceras CORS. El `<audio>` funciona igual, pero no se usa `crossOrigin` ni la Web Audio API. El servidor admite `Range`, así que `SEEK` funciona.
 - **Precarga:** al llegar al 80 % del track actual se precarga el siguiente de la cola.
 
 El estado como tipo (la canción actual es `queue[index]`):
@@ -359,7 +365,7 @@ El LLM solo **interpreta la intención**; nunca inventa canciones. Las canciones
 ### Búsqueda en lenguaje natural (M3)
 
 1. El usuario escribe: "algo tranquilo para programar de noche, sin voz".
-2. El BFF llama al LLM con function calling y un esquema JSON estricto, por ejemplo `{ tags: string[], instrumental: boolean, speed: "low"|"medium"|"high" }`. El esquema solo incluye filtros que el proveedor soporta; `instrumental` y `speed` se confirman en el spike del M0 y se quitan si no existen.
+2. El BFF llama al LLM con function calling y un esquema JSON estricto, por ejemplo `{ tags: string[], instrumental?: boolean, speed?: "verylow"|"low"|"medium"|"high"|"veryhigh" }`. El esquema solo incluye filtros que el proveedor soporta; el spike del M0 confirmó `vocalinstrumental` y `speed` (con los 5 valores de Jamendo). Ambos son opcionales: el LLM solo los usa si la petición los menciona. Casi todo el catálogo es `medium`, así que los extremos de `speed` devuelven pocos resultados.
 3. El BFF valida la salida: el esquema y una lista permitida de tags, curada y versionada en `backend/src/main/resources/prompts/allowed-tags.json` (dentro del backend, para que viaje en su imagen). Lo que no pasa la validación se descarta.
 4. Con los filtros validados se consulta al proveedor y se devuelven los tracks junto con los filtros aplicados.
 5. Si el LLM falla o tarda más de 3 s, se hace búsqueda por texto normal (degradación elegante).
@@ -402,7 +408,7 @@ Solo hay embeddings de los tracks que están en `track_reference`. Por eso se tr
 - **Un solo origen:** nginx sirve el frontend y la API bajo el mismo dominio, así que la cookie viaja sin configuración cross-site. CORS no se habilita: cualquier petición de otro origen se rechaza.
 - **CSRF:** `SameSite=Strict` impide que otro sitio envíe la cookie. Las peticiones que cambian estado con la cookie (`/auth/refresh`, `/auth/logout`) exigen además el header `Content-Type: application/json`, que un formulario de otro sitio no puede enviar.
 - **Secretos:** la API key del LLM, las credenciales de la base de datos y la clave de firma JWT van en variables de entorno en local y en Azure Key Vault en la nube. Nunca llegan al navegador ni al repo.
-- **`client_id` de Jamendo:** identifica a la aplicación y puede aparecer en las URLs de audio. No se trata como secreto; se protege la cuota con caché y rate limit.
+- **`client_id` de Jamendo:** identifica a la aplicación y no aparece en las URLs de audio (verificado en el spike). No se trata como secreto, pero no se commitea: va en `.env` y en Key Vault. La cuota se protege con caché y rate limit.
 - **Backend no expuesto:** el Container App del BFF tiene ingress interno; solo nginx puede alcanzarlo.
 - **Rate limit:**
   - `/search/natural`: 20 por hora por usuario (RF-08), porque es el endpoint que cuesta dinero.
@@ -471,7 +477,7 @@ Solo hay embeddings de los tracks que están en `track_reference`. Por eso se tr
 - Aplica compresión gzip y cabeceras de caché: `index.html` sin caché y los assets con hash con caché larga.
 - Reenvía `/api/*` al FQDN interno del backend.
 - Añade cabeceras de seguridad: CSP, `X-Content-Type-Options` y `Referrer-Policy`.
-- La CSP debe permitir los dominios de Jamendo en `media-src` (audio) e `img-src` (portadas); si no, el navegador bloquea el audio y las imágenes. Los dominios exactos se confirman en el spike del M0.
+- La CSP debe permitir los dominios de Jamendo; si no, el navegador bloquea el audio y las imágenes. Verificado en el spike: `media-src https://*.storage.jamendo.com` (hoy `prod-1`) e `img-src https://usercontent.jamendo.com`.
 
 **Trade-offs:**
 
@@ -499,11 +505,11 @@ Solo hay embeddings de los tracks que están en `track_reference`. Por eso se tr
 
 | Riesgo | Impacto | Mitigación |
 | --- | --- | --- |
-| Jamendo cambia sus términos o su cuota | Alto | Port/adapter con Audius como plan B; caché de búsquedas |
+| Jamendo cambia sus términos o su cuota, o suspende la aplicación | Alto | Port/adapter con Audius como plan B; caché de búsquedas |
 | El costo del LLM se dispara | Medio | Rate limit, modelo pequeño, caché de consultas repetidas, alerta de gasto |
 | Cold start de Container Apps | Bajo | Avisarlo en el README; evaluar imagen nativa con GraalVM |
 | Fin de los 12 meses gratuitos de PostgreSQL | Medio | Alerta de presupuesto; migrar a Neon si hace falta |
-| Calidad pobre de los tags de Jamendo | Medio | Medir con evals; enriquecer el texto que se embebe |
+| Calidad pobre de los tags de Jamendo (confirmado: pocos tags de estado de ánimo) | Medio | Medir con evals; enriquecer el texto que se embebe |
 | Configuración incorrecta de nginx (rutas, caché, cabeceras) | Bajo | Test E2E contra la imagen real de nginx en CI |
 
 ## 14. ADRs
@@ -547,14 +553,15 @@ Qué se gana, qué se pierde y qué queda más difícil a partir de ahora.
 
 **Requieren verificación (spike del M0):**
 
-- [ ] ¿Cuál es la cuota real de la API de Jamendo y qué dicen sus términos sobre una demo pública y el uso de metadatos para IA?
-- [ ] ¿La URL de audio de Jamendo incluye el `client_id`? Confirmarlo con una respuesta real.
-- [ ] ¿Jamendo devuelve siempre la duración del track? `duration_sec` es obligatorio.
-- [ ] ¿Jamendo permite filtrar por instrumental y por velocidad? Define el esquema de la búsqueda con IA.
-- [ ] ¿Jamendo permite ordenar por popularidad semanal? Define el cold start de las recomendaciones.
+- [x] ¿Cuál es la cuota real de Jamendo? No hay cuota publicada; uso no comercial gratuito; contacto por encima de 500 000 llamadas (§2).
+- [ ] ¿Los términos de Jamendo permiten usar sus metadatos para IA (embeddings)? No lo mencionan; se consultará a Jamendo.
+- [x] ¿La URL de audio incluye el `client_id`? No; `from` es un token opaco (§5).
+- [x] ¿Jamendo devuelve siempre la duración? Sí, en el 100 % de 1 000 tracks.
+- [x] ¿Permite filtrar por instrumental y por velocidad? Sí: `vocalinstrumental` y `speed` con 5 valores; faltan en el 4–11 % de los tracks (§7).
+- [x] ¿Permite ordenar por popularidad semanal? Sí: `order=popularity_week`.
 - [ ] ¿La cuenta de Azure es elegible para los 12 meses gratuitos de PostgreSQL B1MS?
-- [ ] ¿Jamendo devuelve siempre la URL de licencia? Si sí, `license_url` pasa a `NOT NULL`; si no, definir qué se muestra (RF-10).
-- [ ] ¿Qué dominios usa Jamendo para el audio y las portadas? Define la CSP de nginx.
+- [x] ¿Devuelve siempre la URL de licencia? Sí, en el 100 %: `license_url` es `NOT NULL`.
+- [x] ¿Qué dominios usa para el audio y las portadas? `prod-1.storage.jamendo.com` y `usercontent.jamendo.com` (§11).
 - [ ] ¿Llega la IP real del cliente a Spring a través del ingress de Container Apps y de nginx? Define el rate limit por IP.
 
 **En evaluación (antes del M3, ver ADR-0006):**
@@ -568,7 +575,11 @@ Qué se gana, qué se pierde y qué queda más difícil a partir de ahora.
 | --- | --- |
 | Cookie de refresh entre dominios | nginx sirve frontend y API bajo un mismo origen (ADR-0008) |
 | Identificador público de un track | ID compuesto `{provider}:{externalId}` |
-| `/stream` y el `client_id` | `/stream` público con rate limit; el `client_id` no se considera secreto |
+| `/stream` y el `client_id` | `/stream` público con rate limit; la URL de audio no expone el `client_id` (spike) |
+| Atribución (términos de Jamendo) | Enlace a la página de cada canción (`share_url`) y Jamendo como proveedor (RF-10) |
+| `license_url` | `NOT NULL`: presente en el 100 % de 1 000 tracks |
+| URL de audio | No se guarda; `/stream` la obtiene del proveedor |
+| Velocidad en la búsqueda con IA | Los 5 valores de Jamendo; filtro opcional |
 | DTO y tabla desalineados | `track_reference` añade `album_name` y `tags`; DTO con `imageUrl` y `licenseUrl` |
 | Refresh tokens | Tabla `refresh_token` con hash, familia y revocación |
 | Reordenar y borrar en playlists | Entradas con ID propio y endpoints por `entryId` |

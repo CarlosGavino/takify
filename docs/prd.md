@@ -4,7 +4,7 @@
 | --- | --- |
 | Tipo | Product Requirements Document |
 | Estado | Borrador |
-| Versión | 0.3 |
+| Versión | 0.4 |
 | Autor | Carlos Gavino |
 | Fecha | 2026-12-12 |
 | Documento técnico | [Design Doc](design-doc.md) |
@@ -116,11 +116,13 @@ Habilitadores técnicos que no son historias de usuario, pero sin los cuales no 
   - se muestra "No pudimos buscar ahora" con un botón "Reintentar";
   - la canción que estaba sonando sigue sonando.
 
-**RF-10 · Atribución de licencia** · Must
+**RF-10 · Atribución** · Must
 
-> Como oyente, quiero ver el artista y la licencia de cada canción para saber cómo puedo usarla.
+> Como oyente, quiero ver el artista, la licencia y el origen de cada canción para saber de dónde viene y cómo puedo usarla.
 
 - [ ] Cada canción muestra el artista y un enlace a su licencia Creative Commons.
+- [ ] Cada canción enlaza a su página en el proveedor (Jamendo).
+- [ ] La aplicación indica que la música la provee Jamendo.
 
 ### Épica E2 — Reproductor (M1)
 
@@ -235,7 +237,7 @@ Habilitadores técnicos que no son historias de usuario, pero sin los cuales no 
 | Mantenibilidad | El proveedor de música se puede cambiar sin afectar a la interfaz ni a las reglas de negocio. |
 | Accesibilidad | Toda la app operable con teclado; contraste WCAG AA. |
 | Costo | Infraestructura en planes gratuitos de Azure; IA < 5 USD al mes. |
-| Licencias | Se muestra artista y licencia CC de cada canción. |
+| Licencias | Se cumplen los términos de Jamendo: artista, licencia CC y enlace a la página de cada canción; Jamendo aparece como proveedor; la app no se presenta como oficial de Jamendo. |
 | Privacidad | Contraseñas almacenadas con hash; el usuario solo accede a sus propios datos. |
 
 ## 9. Flujos principales
@@ -268,8 +270,8 @@ flowchart LR
 ## 10. Supuestos y dependencias
 
 - **Proveedor de música:** Jamendo (catálogo Creative Commons con streaming completo); Audius como plan B. Ver ADR-0001.
-- La cuota y los términos de uso de Jamendo permiten una demo pública. **Pendiente de confirmar.**
-- Los términos del proveedor permiten generar embeddings a partir de sus metadatos. **Pendiente de confirmar.**
+- Los términos de Jamendo permiten el uso no comercial gratuito. No publican una cuota: piden contactarlos por encima de 500 000 llamadas y pueden limitar o suspender aplicaciones. **Confirmado en el spike del M0.**
+- Los términos del proveedor permiten generar embeddings a partir de sus metadatos. **Pendiente de confirmar:** los términos no lo mencionan; se consultará a Jamendo.
 - Hay un proveedor de LLM y de embeddings dentro del presupuesto de 5 USD al mes. Ver ADR-0006.
 - Los planes gratuitos de Azure cubren el frontend y el backend sin necesidad de dominio propio. La base de datos gratuita en Azure dura 12 meses y solo aplica a cuentas nuevas.
 
@@ -277,14 +279,14 @@ flowchart LR
 
 | Riesgo | Impacto | Mitigación |
 | --- | --- | --- |
-| El proveedor de música cambia sus términos o su cuota | Alto | Proveedor intercambiable; plan B con Audius; caché de búsquedas |
+| El proveedor de música cambia sus términos o su cuota, o suspende la aplicación | Alto | Proveedor intercambiable; plan B con Audius; caché de búsquedas |
 | El costo del LLM se dispara | Medio | Límite de uso, modelo pequeño, caché, alerta de gasto |
 | El alcance crece y el proyecto se abandona | Alto | No-objetivos explícitos; cada milestone es demostrable por sí solo |
-| Los tags del proveedor son de baja calidad | Medio | Medir con evals; enriquecer el texto que se embebe |
+| Los tags del proveedor son de baja calidad (confirmado en el spike: pocos tags de estado de ánimo) | Medio | Medir con evals; enriquecer el texto que se embebe |
 | Cold start del hosting gratuito | Bajo | Avisarlo en el README |
 | Vence la base de datos gratuita de Azure (12 meses) | Medio | Anotar la fecha de vencimiento; plan de migración o presupuesto definido |
 | La curva de aprendizaje de Terraform y Azure retrasa el M0 | Alto | Timebox a la infraestructura del M0; si no avanza, desplegar manualmente y automatizar después |
 
 ## 12. Preguntas abiertas
 
-- [ ] ¿Cuál es la cuota real de Jamendo y qué dicen sus términos sobre una demo pública y el uso de metadatos para IA?
+- [ ] ¿Los términos de Jamendo permiten usar sus metadatos para IA (embeddings)? No lo mencionan; se consultará a Jamendo.

@@ -217,7 +217,7 @@ Cada milestone es un incremento vertical demostrable y termina en un **gate** ve
 
 Takify es un proyecto personal e independiente con fines educativos y de aprendizaje.
 
-No está afiliado, patrocinado ni respaldado por Spotify u otros proveedores musicales.
+No es una aplicación oficial de Jamendo ni está afiliado, patrocinado o respaldado por Jamendo, Spotify u otros proveedores musicales. La música se obtiene de [Jamendo](https://www.jamendo.com) bajo licencias Creative Commons.
 
 El acceso a contenido musical, metadata y servicios externos estará sujeto a sus respectivas condiciones de uso y licencias.
 
