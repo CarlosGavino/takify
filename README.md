@@ -12,63 +12,64 @@ El proyecto busca construir una solución full-stack moderna, aplicando buenas p
 
 ## Estado del proyecto
 
-🚧 En desarrollo — Fase de diseño e implementación inicial.
+🚧 En desarrollo — Diseño terminado (PRD, Design Doc y ADRs). Comienza el **M0 · Fundaciones**.
 
 ## Objetivos
 
 - Construir una plataforma musical extensible y mantenible.
 - Aplicar buenas prácticas de ingeniería y arquitectura de software.
 - Integrar proveedores externos de contenido musical.
-- Implementar un motor de recomendaciones basado en inteligencia artificial.
+- Implementar búsqueda en lenguaje natural y recomendaciones con inteligencia artificial.
 - Automatizar los procesos de integración y despliegue continuo.
 - Utilizar servicios cloud e infraestructura como código.
 
 ## Funcionalidades
 
-- Autenticación y gestión de usuarios.
-- Exploración de catálogos musicales externos.
-- Búsqueda de canciones, artistas y álbumes.
+- Búsqueda de canciones por texto y por etiquetas (género, estado de ánimo, instrumental).
+- Reproductor con cola, controles del sistema operativo y canciones completas con licencia Creative Commons.
+- Registro e inicio de sesión.
 - Creación y gestión de playlists.
-- Gestión de canciones favoritas.
-- Historial y estadísticas de reproducción.
-- Recomendaciones musicales personalizadas.
-- Búsqueda semántica mediante embeddings.
+- Historial de escucha.
+- Búsqueda en lenguaje natural asistida por un LLM.
+- Recomendaciones personalizadas mediante embeddings.
 
-Estas funcionalidades forman parte del alcance planificado del proyecto y estarán sujetas a las capacidades y condiciones de uso de los proveedores musicales.
+El detalle de cada funcionalidad, con sus criterios de aceptación, está en el [PRD](docs/prd.md). Todas están sujetas a las capacidades y condiciones de uso de los proveedores musicales.
 
 ## Stack tecnológico
 
 | Capa | Tecnología |
 |---|---|
-| Frontend | Angular 22 |
+| Frontend | Angular (zoneless + signals) |
 | Lenguaje frontend | TypeScript |
 | Backend | Java 21 LTS + Spring Boot |
 | Seguridad | Spring Security |
 | Gestor de dependencias frontend | npm |
 | Gestor de dependencias backend | Maven |
-| Base de datos | PostgreSQL |
+| Base de datos | PostgreSQL 18 |
 | Almacenamiento vectorial | pgvector |
 | Migraciones de base de datos | Flyway |
-| Inteligencia artificial | Embeddings y búsqueda vectorial |
+| Inteligencia artificial | LLM + embeddings y búsqueda vectorial (proveedor en evaluación) |
 | Contratos API | OpenAPI / Swagger |
+| Servidor web y reverse proxy | nginx |
 | Contenedores | Docker |
 | Orquestación local | Docker Compose |
 | Control de versiones | Git + GitHub |
+| Gestión del proyecto | GitHub Projects |
 | CI/CD | GitHub Actions |
-| Cloud Computing | Microsoft Azure (propuesto) |
+| Cloud Computing | Microsoft Azure (Container Apps, PostgreSQL Flexible Server, Key Vault) |
 | Infrastructure as Code | Terraform |
 | Testing frontend | Vitest + Playwright |
-| Testing backend | JUnit + Testcontainers |
-| Calidad de código | SonarQube |
+| Testing backend | JUnit + Testcontainers + WireMock |
+| Calidad de código | SonarQube Cloud |
 | Documentación | Markdown + Mermaid + ADR |
-
-El stack representa la base tecnológica seleccionada y las herramientas previstas para las siguientes fases de implementación.
 
 ## Arquitectura
 
 Takify adopta una estructura **monorepo** que permite mantener el frontend, backend, infraestructura y documentación en un único repositorio, conservando ciclos de construcción, pruebas y despliegue independientes.
 
-El backend se plantea inicialmente como un **monolito modular**, con separación de responsabilidades, bajo acoplamiento y capacidad de evolución.
+El backend es un **monolito modular** (`catalog`, `auth`, `playlists`, `history`, `ai`), con separación de responsabilidades, bajo acoplamiento y capacidad de evolución. Un **nginx** sirve el frontend y hace de reverse proxy hacia la API, de modo que el navegador ve un único origen.
+
+El detalle está en el [Design Doc](docs/design-doc.md).
 
 ### Principios de diseño
 
@@ -84,13 +85,13 @@ El backend se plantea inicialmente como un **monolito modular**, con separación
 
 ### Catálogo musical
 
-Takify consume información musical de proveedores externos, sin replicar ni mantener un catálogo musical completo en su propia base de datos.
+Takify consume información musical de proveedores externos (Jamendo, con Audius como plan B), sin replicar ni mantener un catálogo musical completo en su propia base de datos.
 
-Las canciones utilizadas por la aplicación se identifican mediante una entidad central de referencias musicales (`track_reference`), que permite relacionarlas con playlists, favoritos, eventos de reproducción y representaciones vectoriales.
+Las canciones utilizadas por la aplicación se identifican mediante una entidad central de referencias musicales (`track_reference`), que permite relacionarlas con playlists, eventos de reproducción y representaciones vectoriales.
 
 ### Inteligencia artificial
 
-El motor de recomendaciones combinará información del comportamiento del usuario con representaciones vectoriales de canciones.
+El LLM solo interpreta la intención del usuario; las canciones siempre salen del catálogo real. El motor de recomendaciones combina el comportamiento del usuario con representaciones vectoriales de canciones.
 
 - `play_event`: registra las interacciones de reproducción del usuario.
 - `track_embedding`: almacena las representaciones vectoriales de las canciones.
@@ -103,16 +104,12 @@ La generación de embeddings y el procesamiento de información musical estarán
 ```text
 takify/
 ├── backend/            # API REST con Java 21 y Spring Boot
-├── frontend/           # Aplicación web con Angular 22
-├── infrastructure/     # Infraestructura y despliegue
+├── frontend/           # Aplicación web con Angular, Dockerfile y nginx.conf
+├── infrastructure/     # Terraform (Azure)
 ├── docs/               # Documentación técnica
+│   ├── prd.md          # Product Requirements Document
 │   ├── design-doc.md   # Software Design Document
-│   ├── architecture/   # Arquitectura del sistema
-│   ├── adr/            # Architecture Decision Records
-│   ├── ai/             # Inteligencia artificial
-│   ├── api/            # Contratos de API
-│   ├── deployment/     # Documentación de despliegue
-│   └── assets/         # Recursos y diagramas
+│   └── adr/            # Architecture Decision Records
 ├── .github/
 │   └── workflows/      # Pipelines de CI/CD
 ├── compose.yaml        # Orquestación del entorno local
@@ -123,36 +120,40 @@ takify/
 └── README.md
 ```
 
-> La estructura refleja la organización prevista; algunos directorios y archivos se irán incorporando en las siguientes fases.
+> La estructura refleja la organización prevista; algunos directorios y archivos se irán incorporando en los siguientes milestones.
 
 ## Documentación
 
 La documentación técnica se mantiene bajo el enfoque **Docs as Code**, utilizando Markdown, Mermaid y control de versiones con Git.
 
-- Software Design Document (`docs/design-doc.md`, pendiente).
-- Arquitectura del sistema.
-- Modelo de datos.
-- Architecture Decision Records (ADR).
-- Contratos de API.
-- Seguridad y autenticación.
-- Motor de recomendaciones.
-- Infraestructura y despliegue.
+| Documento | Contenido |
+|---|---|
+| [PRD](docs/prd.md) | Qué se construye y por qué: usuarios, historias, criterios de aceptación, alcance y métricas |
+| [Design Doc](docs/design-doc.md) | Cómo se construye: arquitectura, modelo de datos, API, seguridad, IA e infraestructura |
+| [ADRs](docs/adr/) | Decisiones arquitectónicas con su contexto, alternativas y consecuencias |
 
-Las decisiones arquitectónicas relevantes serán documentadas mediante ADR, incluyendo su contexto, alternativas, justificación y consecuencias.
+## Gestión del proyecto
+
+El backlog se gestiona en **GitHub Projects**, a partir del PRD y el Design Doc:
+
+- **Épicas:** las épicas E0–E7 del PRD.
+- **Historias:** los requisitos funcionales (RF-xx) con sus criterios de aceptación.
+- **Tareas técnicas:** derivadas del Design Doc.
+- **Milestones:** M0–M4, cada uno cerrado por su gate.
+
+> Pendiente: enlace al tablero de GitHub Projects.
 
 ## Requisitos
 
 | Herramienta | Versión |
 |---|---|
 | Java | 21 LTS |
-| Angular CLI | 22.x |
-| Node.js | Pendiente de definir según compatibilidad |
-| TypeScript | Pendiente de definir según compatibilidad |
-| Spring Boot | Pendiente de definir |
+| Angular CLI | Versión estable actual (a fijar al crear el proyecto) |
+| Node.js | La compatible con la versión de Angular elegida |
+| Spring Boot | Versión estable actual (a fijar al crear el proyecto) |
 | Maven | Maven Wrapper |
-| PostgreSQL | Pendiente de definir |
-| Docker | Pendiente de definir |
-| Docker Compose | V2 |
+| PostgreSQL | 18 + pgvector |
+| Docker | Docker Engine con Compose V2 |
 | Git | Requerido |
 
 ## Cómo levantar el proyecto
@@ -181,9 +182,10 @@ Las credenciales, tokens, API Keys y demás información sensible se gestionará
 
 - Variables de entorno para desarrollo local.
 - GitHub Actions Secrets para automatización, cuando corresponda.
-- Azure Key Vault para secretos en producción, si se adopta Azure.
+- Azure Key Vault para secretos en producción.
 - Autenticación federada mediante OIDC para despliegues cloud.
-- Autenticación y autorización mediante Spring Security.
+- Autenticación y autorización mediante Spring Security, con JWT de vida corta y refresh token en cookie `httpOnly`.
+- Backend sin exposición pública: solo es accesible a través de nginx.
 
 ## CI/CD
 
@@ -193,61 +195,23 @@ El frontend y backend contarán con pipelines independientes que permitirán aut
 
 - Compilación.
 - Pruebas automatizadas.
-- Análisis de calidad de código.
+- Análisis de calidad de código y cobertura con SonarQube Cloud (Quality Gate obligatorio en los PR).
 - Construcción de imágenes Docker.
-- Publicación de artefactos.
-- Despliegue en la nube.
+- Publicación de imágenes en GitHub Container Registry.
+- Despliegue en Azure Container Apps.
 
 ## Roadmap
 
-### Fase 0 — Software Design
+Cada milestone es un incremento vertical demostrable y termina en un **gate** verificable. El alcance y los gates de cada uno están en el [PRD](docs/prd.md#6-alcance-por-milestone); el avance, en GitHub Projects.
 
-- [ ] Definición de arquitectura.
-- [ ] Elaboración del Design Doc.
-- [ ] Diseño del modelo de datos.
-- [ ] Documentación de decisiones arquitectónicas (ADR).
-
-### Fase 1 — Full-Stack Development
-
-- [ ] Inicialización del frontend con Angular 22.
-- [ ] Inicialización del backend con Java 21 y Spring Boot.
-- [ ] Configuración de PostgreSQL local con Docker Compose y Flyway.
-- [ ] Implementación de autenticación y autorización.
-- [ ] Integración del catálogo musical externo.
-- [ ] Gestión de playlists y favoritos.
-- [ ] Integración frontend y backend.
-
-### Fase 2 — Testing & Quality
-
-- [ ] Pruebas unitarias.
-- [ ] Pruebas de integración.
-- [ ] Pruebas End-to-End.
-- [ ] Análisis de calidad de código.
-
-### Fase 3 — DevOps & Cloud
-
-- [ ] Dockerización de aplicaciones.
-- [ ] Entorno completo con Docker Compose (frontend, backend y base de datos).
-- [ ] Automatización de CI/CD.
-- [ ] Infraestructura como código con Terraform.
-- [ ] Despliegue independiente de frontend y backend.
-- [ ] Gestión de secretos.
-
-### Fase 4 — AI Engineering
-
-- [ ] Registro de eventos de reproducción.
-- [ ] Generación de embeddings.
-- [ ] Configuración de pgvector.
-- [ ] Implementación de búsqueda vectorial.
-- [ ] Motor de recomendaciones personalizadas.
-
-### Fase 5 — Observability & Optimization
-
-- [ ] Gestión centralizada de logs.
-- [ ] Monitorización de métricas.
-- [ ] Trazabilidad de peticiones.
-- [ ] Optimización de rendimiento.
-- [ ] Optimización de costes cloud.
+| Milestone | Estado |
+| --- | --- |
+| Diseño: PRD, Design Doc y ADRs | ✅ |
+| M0 · Fundaciones | 🚧 |
+| M1 · Player | ⏳ |
+| M2 · Cuentas y playlists | ⏳ |
+| M3 · Búsqueda con IA | ⏳ |
+| M4 · Para ti | ⏳ |
 
 ## Aviso
 
